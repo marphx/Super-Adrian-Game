@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Super Adrian: A Brother's Quest</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; width: 100%; overflow: hidden; background: #0a0612; font-family: 'Press Start 2P', 'Courier New', monospace; user-select: none; -webkit-user-select: none; touch-action: none; position: fixed; }
+  #stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center top, #2a1a4a 0%, #0a0612 70%), #0a0612; }
+  #frame { position: relative; width: min(calc(100vw - 16px), calc((100vh - 16px) * 0.5625)); height: min(calc(100vh - 16px), calc((100vw - 16px) * 1.7778)); max-width: 480px; max-height: 854px; border: 3px solid #3a2a5a; border-radius: 14px; box-shadow: 0 0 0 2px #1a0a2a, 0 0 40px rgba(120,60,200,0.3), inset 0 0 0 1px rgba(255,255,255,0.05); overflow: hidden; background: #000; }
+  #game { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .btn { position: absolute; width: 56px; height: 56px; border-radius: 14px; background: linear-gradient(180deg, rgba(80,60,120,0.55), rgba(40,20,70,0.55)); border: 2px solid rgba(200,180,240,0.85); color: #fff; font-size: 22px; font-family: inherit; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.25); touch-action: none; z-index: 10; transition: transform 0.05s, box-shadow 0.05s; text-shadow: 0 1px 0 rgba(0,0,0,0.6); }
+  .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.25); background: linear-gradient(180deg, rgba(140,110,200,0.75), rgba(70,50,120,0.75)); }
+  #btn-left { bottom: 16px; left: 16px; }
+  #btn-right { bottom: 16px; left: 80px; }
+  #btn-jump { bottom: 16px; right: 16px; background: linear-gradient(180deg, rgba(220,90,40,0.65), rgba(150,50,15,0.65)); border-color: rgba(255,200,140,0.9); }
+  #btn-jump:active { background: linear-gradient(180deg, rgba(255,140,70,0.8), rgba(200,80,30,0.8)); }
+  .hidden { display: none !important; }
+  #start-btn { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); padding: 14px 28px; background: linear-gradient(180deg, #ffd23a 0%, #ff9a1a 50%, #c85a10 100%); border: 3px solid #2a0a0a; border-radius: 10px; color: #2a0a0a; font-family: inherit; font-size: 14px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 5px 0 #5a1a0a, 0 8px 20px rgba(255,120,40,0.5), inset 0 2px 0 rgba(255,255,255,0.5); text-shadow: 1px 1px 0 rgba(255,220,150,0.6); z-index: 20; animation: pulse 1.2s ease-in-out infinite; }
+  #start-btn:active { transform: translateX(-50%) translateY(4px); box-shadow: 0 1px 0 #5a1a0a, 0 3px 10px rgba(255,120,40,0.5), inset 0 2px 0 rgba(255,255,255,0.5); animation: none; }
+  @keyframes pulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="frame">
+    <canvas id="game"></canvas>
+    <button class="btn hidden" id="btn-left" aria-label="Left">◀</button>
+    <button class="btn hidden" id="btn-right" aria-label="Right">▶</button>
+    <button class="btn hidden" id="btn-jump" aria-label="Jump">▲</button>
+    <button id="start-btn">SAVE THE DAY!</button>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const frame = document.getElementById('frame');
+const startBtn = document.getElementById('start-btn');
+
+const VW = 240, VH = 427;
+let scale = 1;
+
+function resize() {
+  const rect = frame.getBoundingClientRect();
+  canvas.width = Math.floor(rect.width);
+  canvas.height = Math.floor(rect.height);
+  const sx = canvas.width / VW, sy = canvas.height / VH;
+  scale = Math.min(sx, sy);
+  ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+setTimeout(resize, 0);
+resize();
+
+function offX() { return (canvas.width - VW * scale) / 2; }
+function offY() { return (canvas.height - VH * scale) / 2; }
+
+const THEMES = {
+  1: { name: "PHOENIX DESERT", skyBands: [{c:'#4a2a7a',h:70},{c:'#6a2a8a',h:40},{c:'#8a3a8a',h:70},{c:'#c85a6a',h:60},{c:'#ff9a5a',h:200}], mountain1:'#2a1442', mountain2:'#3d2058', ground:'#8a4a1a', sand:'#b8752a', platformFill:'#6a3a2a', platformLt:'#b87a3a', platformDk:'#3a1a10', platformDetail:'#ffd23a', decor:'saguaro', monsterCols:['#8a3acb','#c83a7a','#3aa8c8'], monsterShade:'#4a1a6a', bpm: 120, melody: 'desert', projectile: 'thorn' },
+  2: { name: "HAUNTED JUNGLE", skyBands: [{c:'#0a1a2a',h:60},{c:'#1a2a4a',h:50},{c:'#1a3a3a',h:70},{c:'#2a5a4a',h:80},{c:'#1a3a2a',h:180}], mountain1:'#081a18', mountain2:'#0a2a20', ground:'#2a4a1a', sand:'#3a5a2a', platformFill:'#3a2a1a', platformLt:'#5a4a2a', platformDk:'#1a0a08', platformDetail:'#8aff6a', decor:'tree', monsterCols:['#5aff5a','#aa3a6a','#3acbaa'], monsterShade:'#1a4a1a', bpm: 150, melody: 'jungle', projectile: 'poison' },
+  3: { name: "VOLCANO FORTRESS", skyBands: [{c:'#1a0000',h:50},{c:'#3a0a00',h:50},{c:'#6a1a00',h:60},{c:'#aa2a00',h:80},{c:'#ff5a10',h:200}], mountain1:'#1a0000', mountain2:'#3a0a00', ground:'#3a0a00', sand:'#6a1a00', platformFill:'#2a2a2a', platformLt:'#5a5a5a', platformDk:'#0a0a0a', platformDetail:'#ff3a00', decor:'skull', monsterCols:['#ff2a2a','#aa00aa','#ffaa00'], monsterShade:'#6a0000', bpm: 180, melody: 'volcano', projectile: 'fireball' }
+};
+
+const C = {
+  adrianSkin:'#f0c090', adrianSkinShade:'#c88a5a', adrianHair:'#1a0a08', adrianHat:'#6a3a1a', adrianHatBand:'#3a1a08',
+  adrianShirt:'#d82020', adrianShirtLt:'#ff4040', adrianShirtDk:'#8a0a0a', adrianA:'#ffffff', adrianPants:'#2a4a8a', adrianPantsLt:'#4a6aaa',
+  adrianCape:'#ffd23a', adrianCapeDk:'#c89010', adrianBag:'#5a2a10', adrianBagLt:'#8a4a20', adrianBoot:'#1a0a08',
+  samSkin:'#f0c090', samHair:'#2a1a10', samDiaper:'#ffffff', samDiaperShade:'#c8c8d8',
+  samBottle:'#a8d8ff', samBottleCap:'#c83a3a', samBottleMilk:'#fff8e8',
+  eyeW:'#ffffff', eyeB:'#1a0a2a',
+  momSkin:'#f0c090', momHair:'#1a0a08', momDress:'#c83a7a', momDressLt:'#ff5a9a',
+  dadSkin:'#f0c090', dadHair:'#1a0a08', dadShirt:'#3a6ac8', dadShirtLt:'#5a8aea', dadPants:'#2a2a3a',
+  sis1Skin:'#b8804a', sis1Hair:'#1a0a08', sis1Dress:'#8a3aea', sis1DressLt:'#aa5aff',
+  sis2Skin:'#f0c090', sis2Hair:'#3a2010', sis2Dress:'#ff8a2a', sis2DressLt:'#ffaa5a',
+  gold:'#ffd23a', goldDk:'#c89010', text:'#ffffff', textShadow:'#1a0a2a',
+  cactus:'#3a7a3a', cactusDk:'#1a4a1a'
+};
+
+function rect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.floor(offX() + x * scale), Math.floor(offY() + y * scale), Math.ceil(w * scale), Math.ceil(h * scale));
+}
+
+const input = { left:false, right:false, jump:false };
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (['ArrowLeft','ArrowRight','ArrowUp',' ','a','d','w'].includes(e.key)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+function bindBtn(id, prop) {
+  const el = document.getElementById(id);
+  const on = e => { e.preventDefault(); input[prop] = true; };
+  const off = e => { e.preventDefault(); input[prop] = false; };
+  el.addEventListener('touchstart', on, {passive:false});
+  el.addEventListener('touchend', off, {passive:false});
+  el.addEventListener('touchcancel', off, {passive:false});
+  el.addEventListener('mousedown', on);
+  el.addEventListener('mouseup', off);
+  el.addEventListener('mouseleave', off);
+}
+bindBtn('btn-left','left'); bindBtn('btn-right','right'); bindBtn('btn-jump','jump');
+
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+// ============ AUDIO ============
+let audioCtx = null, musicGain = null, musicScheduler = null, musicPlaying = false;
+
+const NOTES = {
+  'C3':130.81,'D3':146.83,'E3':164.81,'F3':174.61,'G3':196.00,'A3':220.00,'B3':246.94,
+  'C4':261.63,'D4':293.66,'E4':329.63,'F4':349.23,'G4':392.00,'A4':440.00,'A#4':466.16,'B4':493.88,
+  'C5':523.25,'D5':587.33,'E5':659.25,'F5':698.46,'G5':783.99,'A5':880.00,'B5':987.77,'C6':1046.50,
+  'REST':0
+};
+
+const MELODIES = {
+  desert: {
+    lead: [['E4',0.5],['G4',0.5],['C5',0.5],['E5',0.5],['D5',0.5],['C5',0.5],['G4',0.5],['E4',0.5],
+           ['F4',0.5],['A4',0.5],['C5',0.5],['F5',0.5],['E5',0.5],['D5',0.5],['C5',0.5],['A4',0.5],
+           ['G4',0.5],['B4',0.5],['D5',0.5],['G5',0.5],['F5',0.5],['E5',0.5],['D5',0.5],['B4',0.5],
+           ['C5',1],['E5',0.5],['G5',0.5],['C6',1],['REST',1]],
+    bass: [['C3',1],['C3',1],['G3',1],['G3',1],['F3',1],['F3',1],['C3',1],['C3',1],
+           ['G3',1],['G3',1],['D3',1],['D3',1],['C3',2],['C3',2]]
+  },
+  jungle: {
+    lead: [['A4',0.25],['REST',0.25],['A4',0.5],['C5',0.5],['E5',0.5],['D5',0.25],['C5',0.25],['A4',0.5],
+           ['G4',0.25],['REST',0.25],['G4',0.5],['B4',0.5],['D5',0.5],['C5',0.25],['B4',0.25],['G4',0.5],
+           ['F4',0.25],['REST',0.25],['F4',0.5],['A4',0.5],['C5',0.5],['E5',1],['D5',0.5],['C5',0.5],
+           ['A4',0.5],['E5',0.5],['D5',0.5],['C5',0.5],['B4',0.5],['A4',0.5],['G4',0.5],['A4',0.5]],
+    bass: [['A3',0.5],['A3',0.5],['E3',0.5],['A3',0.5],['G3',0.5],['G3',0.5],['D3',0.5],['G3',0.5],
+           ['F3',0.5],['F3',0.5],['C3',0.5],['F3',0.5],['A3',0.5],['E3',0.5],['A3',0.5],['A3',0.5]]
+  },
+  volcano: {
+    lead: [['E5',0.25],['E5',0.25],['REST',0.25],['E5',0.25],['REST',0.25],['C5',0.25],['E5',0.5],
+           ['G5',0.5],['REST',0.5],['G4',0.5],['REST',0.5],
+           ['C5',0.5],['REST',0.25],['G4',0.25],['REST',0.5],['E4',0.5],
+           ['REST',0.25],['A4',0.5],['B4',0.5],['A#4',0.25],['A4',0.5],
+           ['G4',0.25],['E5',0.25],['G5',0.25],['A5',0.5],['F5',0.25],['G5',0.5],
+           ['REST',0.25],['E5',0.5],['C5',0.25],['D5',0.25],['B4',0.5]],
+    bass: [['E3',0.5],['E3',0.5],['E3',0.5],['E3',0.5],['C3',0.5],['C3',0.5],['G3',0.5],['G3',0.5],
+           ['F3',0.5],['F3',0.5],['E3',0.5],['E3',0.5],['D3',0.5],['D3',0.5],['E3',0.5],['E3',0.5]]
+  }
+};
+
+function initAudio() {
+  if (audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    musicGain = audioCtx.createGain();
+    musicGain.gain.value = 0.12;
+    musicGain.connect(audioCtx.destination);
+  } catch(e) { audioCtx = null; }
+}
+
+function playNote(freq, startTime, duration, type, vol) {
+  if (!audioCtx || freq === 0) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, startTime);
+  gain.gain.linearRampToValueAtTime(vol, startTime + 0.01);
+  gain.gain.linearRampToValueAtTime(vol * 0.7, startTime + duration * 0.5);
+  gain.gain.linearRampToValueAtTime(0, startTime + duration);
+  osc.connect(gain);
+  gain.connect(musicGain);
+  osc.start(startTime);
+  osc.stop(startTime + duration);
+}
+
+function playDrum(startTime, duration) {
+  if (!audioCtx) return;
+  const bufferSize = audioCtx.sampleRate * duration;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.08;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 800;
+  src.connect(filter); filter.connect(gain); gain.connect(musicGain);
+  src.start(startTime);
+  src.stop(startTime + duration);
+}
+
+function stopMusic() {
+  musicPlaying = false;
+  if (musicScheduler) { clearInterval(musicScheduler); musicScheduler = null; }
+}
+
+function startMusic(levelNum) {
+  stopMusic();
+  if (!audioCtx) initAudio();
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const theme = THEMES[levelNum];
+  const melody = MELODIES[theme.melody];
+  const bpm = theme.bpm;
+  const beatSec = 60 / bpm;
+  musicPlaying = true;
+  let leadIndex = 0, bassIndex = 0, drumBeat = 0;
+  let nextLeadTime = audioCtx.currentTime + 0.1;
+  let nextBassTime = audioCtx.currentTime + 0.1;
+  let nextDrumTime = audioCtx.currentTime + 0.1;
+  musicScheduler = setInterval(() => {
+    if (!musicPlaying || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const lookAhead = 0.3;
+    while (nextLeadTime < now + lookAhead) {
+      const note = melody.lead[leadIndex % melody.lead.length];
+      const freq = NOTES[note[0]] || 0;
+      const dur = note[1] * beatSec;
+      playNote(freq, nextLeadTime, dur * 0.95, 'square', 0.15);
+      nextLeadTime += dur;
+      leadIndex++;
+    }
+    while (nextBassTime < now + lookAhead) {
+      const note = melody.bass[bassIndex % melody.bass.length];
+      const freq = NOTES[note[0]] || 0;
+      const dur = note[1] * beatSec;
+      playNote(freq, nextBassTime, dur * 0.95, 'triangle', 0.25);
+      nextBassTime += dur;
+      bassIndex++;
+    }
+    while (nextDrumTime < now + lookAhead) {
+      if (drumBeat % 2 === 0) playDrum(nextDrumTime, 0.08);
+      nextDrumTime += beatSec * 0.5;
+      drumBeat++;
+    }
+  }, 50);
+}
+
+function playSfx(freq, dur, type) {
+  if (!audioCtx) initAudio();
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type || 'square';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + dur);
+}
+
+function sfxJump() { playSfx(660, 0.12, 'square'); setTimeout(()=>playSfx(880, 0.08, 'square'), 60); }
+function sfxStar() { playSfx(1200, 0.08, 'square'); setTimeout(()=>playSfx(1600, 0.1, 'square'), 60); }
+function sfxBump() { playSfx(200, 0.2, 'sawtooth'); }
+function sfxStomp() { playSfx(400, 0.08, 'square'); setTimeout(()=>playSfx(150, 0.15, 'sawtooth'), 40); }
+function sfxShoot() { playSfx(300, 0.1, 'sawtooth'); }
+function sfxWin() { [523, 659, 784, 1047].forEach((f,i) => setTimeout(()=>playSfx(f, 0.15, 'square'), i*100)); }
+function sfxLevelUp() { [523, 659, 784, 1047, 1318].forEach((f,i) => setTimeout(()=>playSfx(f, 0.12, 'square'), i*80)); }
+function sfxFirework() { playSfx(200 + Math.random()*400, 0.4, 'square'); }
+
+startBtn.addEventListener('click', () => {
+  initAudio();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  startGame();
+});
+
+// ============ STATE ============
+const state = {
+  screen: 'title', level: 1, t: 0, winT: 0,
+  stars: 0, totalStars: 0, bumps: 0,
+  cheerIndex: 0, cheerTimer: 0, celebrateLine: 0, levelTransitionT: 0,
+  fireworks: []
+};
+
+const cheers = ["YOU CAN DO IT!","SAVE SAM!","GO ADRIAN!","ALMOST THERE!","BE BRAVE!","WE LOVE YOU!","JUMP HIGH!","HERO!","STOMP 'EM!"];
+
+const player = { x: 30, y: 0, w: 18, h: 28, vx: 0, vy: 0, onGround: false, facing: 1, animT: 0 };
+
+let platforms = [], monsters = [], stars = [], projectiles = [], squashParticles = [], goal = null, worldH = 0;
+
+function buildLevel(levelNum) {
+  platforms = []; monsters = []; stars = []; projectiles = []; squashParticles = [];
+  const cfg = {
+    1: { floors: 8, floorH: 72, monsterSpeed: 0.3, platformW: 150, stepW: 70, shootChance: 0.003, shootDelay: 180 },
+    2: { floors: 11, floorH: 72, monsterSpeed: 0.55, platformW: 130, stepW: 55, shootChance: 0.005, shootDelay: 140 },
+    3: { floors: 14, floorH: 76, monsterSpeed: 1.0, platformW: 90, stepW: 40, shootChance: 0.010, shootDelay: 90 }
+  }[levelNum];
+  const { floors, floorH, monsterSpeed, platformW, stepW, shootChance, shootDelay } = cfg;
+  worldH = floors * floorH + 180;
+  platforms.push({x:0, y: worldH - 30, w: VW, h: 30, ground:true});
+  for (let i = 0; i < floors; i++) {
+    const y = worldH - 30 - (i + 1) * floorH;
+    const leftSide = i % 2 === 0;
+    if (leftSide) platforms.push({x:0, y:y, w:platformW, h:12});
+    else platforms.push({x:VW - platformW, y:y, w:platformW, h:12});
+    const stepY = y + Math.floor(floorH / 2);
+    if (leftSide) platforms.push({x:VW - stepW - 10, y:stepY, w:stepW, h:10});
+    else platforms.push({x:10, y:stepY, w:stepW, h:10});
+    // Extra mini-platform on level 3 for tougher navigation
+    if (levelNum === 3 && i % 3 === 0 && i > 0) {
+      platforms.push({x: VW/2 - 20, y: y - Math.floor(floorH * 0.3), w: 40, h: 8});
+    }
+    if (i >= 1) {
+      const mx = leftSide ? 30 + Math.random()*70 : VW - platformW + 30 + Math.random()*60;
+      const types = ['a','b','c'];
+      monsters.push({
+        x:mx, y:y - 22, w:20, h:20,
+        vx: monsterSpeed + i*0.05,
+        startX:mx, range:40 + i*3,
+        type: types[i % 3], t: Math.random()*100, level: levelNum,
+        alive: true, squashT: 0,
+        shootCooldown: 60 + Math.random()*shootDelay,
+        shootChance, shootDelay
+      });
+      // Level 3: add a second monster on some floors
+      if (levelNum === 3 && i % 2 === 0 && i >= 3) {
+        const mx2 = leftSide ? platformW - 40 : VW - platformW + 10;
+        monsters.push({
+          x:mx2, y:y - 22, w:20, h:20,
+          vx: -(monsterSpeed + i*0.05),
+          startX:mx2, range:30 + i*2,
+          type: types[(i+1) % 3], t: Math.random()*100, level: levelNum,
+          alive: true, squashT: 0,
+          shootCooldown: 90 + Math.random()*shootDelay,
+          shootChance, shootDelay
+        });
+      }
+    }
+    const sx = leftSide ? 80 + Math.random()*40 : 40 + Math.random()*40;
+    stars.push({x:sx, y:y - 30, taken:false, t:Math.random()*100});
+    if (i % 2 === 1) stars.push({x: leftSide ? VW - 30 : 30, y:stepY - 20, taken:false, t:Math.random()*100});
+  }
+  const topY = worldH - 30 - (floors + 1) * floorH + 20;
+  platforms.push({x: VW/2 - 50, y: topY + 34, w:100, h:14, top:true});
+  goal = {x: VW/2 - 10, y: topY + 8, w:20, h:28};
+  player.x = 20; player.y = worldH - 30 - player.h;
+  player.vx = 0; player.vy = 0; player.onGround = true;
+  state.bumps = 0; state.stars = 0;
+}
+
+let camY = 0;
+function updateCamera() {
+  const target = player.y - VH * 0.55;
+  camY += (target - camY) * 0.15;
+  camY = Math.max(0, Math.min(worldH - VH, camY));
+}
+
+const GRAV = 0.45, MOVE = 1.7, JUMP_V = -10.2, BOUNCE_V = -8.0, MAX_FALL = 10;
+let wasJumping = false;
+
+function updatePlayer() {
+  let ax = 0;
+  if (keys['ArrowLeft']||keys['a']||input.left) ax -= 1;
+  if (keys['ArrowRight']||keys['d']||input.right) ax += 1;
+  player.vx = ax * MOVE;
+  if (ax !== 0) player.facing = ax;
+  const jumpHeld = keys[' ']||keys['ArrowUp']||keys['w']||input.jump;
+  if (jumpHeld && player.onGround && !wasJumping) {
+    player.vy = JUMP_V;
+    player.onGround = false;
+    sfxJump();
+  }
+  wasJumping = jumpHeld;
+  player.vy += GRAV;
+  if (player.vy > MAX_FALL) player.vy = MAX_FALL;
+  player.x += player.vx;
+  if (player.x < 0) player.x = 0;
+  if (player.x + player.w > VW) player.x = VW - player.w;
+  player.y += player.vy;
+  player.onGround = false;
+  for (const p of platforms) {
+    if (player.x + player.w > p.x && player.x < p.x + p.w) {
+      if (player.vy >= 0 && player.y + player.h >= p.y && player.y + player.h - player.vy <= p.y + 2) {
+        player.y = p.y - player.h; player.vy = 0; player.onGround = true;
+      }
+    }
+  }
+  // Monster collisions - check for head stomp
+  for (const m of monsters) {
+    if (!m.alive) continue;
+    if (overlap(player, m)) {
+      const playerBottom = player.y + player.h;
+      const monsterTop = m.y;
+      const playerCenterY = player.y + player.h / 2;
+      // Stomp: player is falling AND their feet are above monster's center
+      if (player.vy > 0 && playerCenterY < monsterTop + 4) {
+        m.alive = false;
+        m.squashT = 0;
+        player.vy = BOUNCE_V;
+        state.totalStars += 2;
+        sfxStomp();
+        // Squash particles
+        for (let k = 0; k < 6; k++) {
+          squashParticles.push({
+            x: m.x + 10, y: m.y + 10,
+            vx: (Math.random() - 0.5) * 3,
+            vy: -Math.random() * 3 - 1,
+            life: 20, color: THEMES[m.level].monsterCols[0]
+          });
+        }
+      } else {
+        bumpPlayer();
+        break;
+      }
+    }
+  }
+  // Projectile collisions
+  for (const pr of projectiles) {
+    if (pr.dead) continue;
+    if (player.x < pr.x + pr.w && player.x + player.w > pr.x &&
+        player.y < pr.y + pr.h && player.y + player.h > pr.y) {
+      pr.dead = true;
+      bumpPlayer();
+    }
+  }
+  for (const s of stars) {
+    if (!s.taken && Math.abs((player.x + player.w/2) - s.x) < 12 && Math.abs((player.y + player.h/2) - (s.y + 4)) < 14) {
+      s.taken = true; state.stars++; state.totalStars++; sfxStar();
+    }
+  }
+  if (goal && overlap(player, goal)) {
+    if (state.level < 3) {
+      state.level++;
+      state.screen = 'levelTransition';
+      state.levelTransitionT = 0;
+      sfxLevelUp();
+      stopMusic();
+    } else {
+      state.screen = 'win';
+      state.winT = 0;
+      state.fireworks = [];
+      stopMusic();
+      sfxWin();
+    }
+  }
+  player.animT += Math.abs(player.vx) * 0.2 + 0.05;
+}
+
+function bumpPlayer() {
+  state.bumps++;
+  player.vy = -5;
+  player.vx = -player.facing * 3;
+  player.y += 40;
+  if (player.y > worldH - 58) player.y = worldH - 58;
+  sfxBump();
+}
+
+function overlap(a,b){return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;}
+
+function updateMonsters() {
+  for (const m of monsters) {
+    if (!m.alive) { m.squashT++; continue; }
+    m.x += m.vx;
+    if (m.x < m.startX - m.range) { m.x = m.startX - m.range; m.vx *= -1; }
+    if (m.x > m.startX + m.range) { m.x = m.startX + m.range; m.vx *= -1; }
+    m.t++;
+    // Shooting logic
+    m.shootCooldown--;
+    if (m.shootCooldown <= 0) {
+      // Only shoot if near player vertically (within 3 floors)
+      const dy = Math.abs((m.y + m.h/2) - (player.y + player.h/2));
+      if (dy < 200 && Math.random() < m.shootChance * 10) {
+        shootProjectile(m);
+        m.shootCooldown = m.shootDelay + Math.random() * m.shootDelay;
+      } else {
+        m.shootCooldown = 30;
+      }
+    }
+  }
+  // Remove monsters long dead
+  monsters = monsters.filter(m => m.alive || m.squashT < 30);
+}
+
+function shootProjectile(m) {
+  const theme = THEMES[m.level];
+  const dir = (player.x + player.w/2) < (m.x + m.w/2) ? -1 : 1;
+  const speed = m.level === 3 ? 2.2 : m.level === 2 ? 1.6 : 1.3;
+  projectiles.push({
+    x: m.x + 8, y: m.y + 6, w: 8, h: 8,
+    vx: dir * speed, vy: -0.5,
+    t: 0, kind: theme.projectile, level: m.level,
+    dead: false
+  });
+  sfxShoot();
+}
+
+function updateProjectiles() {
+  for (const pr of projectiles) {
+    if (pr.dead) continue;
+    pr.x += pr.vx;
+    pr.y += pr.vy;
+    pr.vy += 0.08; // slight gravity
+    pr.t++;
+    if (pr.t > 240 || pr.x < -20 || pr.x > VW + 20 || pr.y > worldH + 40) pr.dead = true;
+    // Collide with platforms (disappear on hit)
+    for (const p of platforms) {
+      if (pr.x + pr.w > p.x && pr.x < p.x + p.w &&
+          pr.y + pr.h > p.y && pr.y < p.y + p.h) {
+        pr.dead = true;
+        break;
+      }
+    }
+  }
+  projectiles = projectiles.filter(pr => !pr.dead);
+}
+
+function updateSquashParticles() {
+  for (const sp of squashParticles) {
+    sp.x += sp.vx;
+    sp.y += sp.vy;
+    sp.vy += 0.3;
+    sp.life--;
+  }
+  squashParticles = squashParticles.filter(sp => sp.life > 0);
+}
+
+function updateStars(){ for(const s of stars) s.t++; }
+
+// ============ ADRIAN ============
+function drawAdrian(x, y, animT, facing) {
+  const bx = Math.floor(x), by = Math.floor(y);
+  const flip = facing < 0;
+  const fx = v => flip ? (bx + 18 - v) : (bx + v);
+  const bob = Math.floor(Math.sin(animT) * 1);
+  const legFrame = Math.floor(animT) % 2;
+  const capeWave = Math.floor(Math.sin(animT * 0.8) * 1);
+  rect(fx(flip?2:-3), by + 7 + bob + capeWave, 4, 11, C.adrianCape);
+  rect(fx(flip?1:-4), by + 9 + bob + capeWave, 3, 8, C.adrianCapeDk);
+  rect(fx(flip?0:-5), by + 11 + bob + capeWave, 2, 5, C.adrianCape);
+  rect(fx(flip?12:2), by + 10 + bob, 4, 9, C.adrianBag);
+  rect(fx(flip?12:2), by + 10 + bob, 4, 2, C.adrianBagLt);
+  rect(fx(flip?13:3), by + 13 + bob, 2, 2, '#2a1008');
+  rect(fx(flip?13:3), by + 16 + bob, 2, 1, C.adrianBagLt);
+  rect(fx(5), by + bob, 10, 9, C.adrianSkin);
+  rect(fx(5), by + 7 + bob, 10, 2, C.adrianSkinShade);
+  rect(fx(4), by + 4 + bob, 1, 2, C.adrianSkinShade);
+  rect(fx(15), by + 4 + bob, 1, 2, C.adrianSkinShade);
+  rect(fx(4), by + bob, 12, 3, C.adrianHat);
+  rect(fx(3), by + 2 + bob, 14, 2, C.adrianHat);
+  rect(fx(3), by + 2 + bob, 14, 1, C.adrianHatBand);
+  rect(fx(5), by + bob, 10, 1, C.adrianHatBand);
+  rect(fx(5), by + 4 + bob, 1, 1, C.adrianHair);
+  rect(fx(14), by + 4 + bob, 1, 1, C.adrianHair);
+  rect(fx(7), by + 4 + bob, 2, 2, C.eyeW);
+  rect(fx(11), by + 4 + bob, 2, 2, C.eyeW);
+  rect(fx(8), by + 5 + bob, 1, 1, C.eyeB);
+  rect(fx(12), by + 5 + bob, 1, 1, C.eyeB);
+  rect(fx(7), by + 3 + bob, 2, 1, C.adrianHair);
+  rect(fx(11), by + 3 + bob, 2, 1, C.adrianHair);
+  rect(fx(10), by + 6 + bob, 1, 1, C.adrianSkinShade);
+  rect(fx(8), by + 7 + bob, 4, 1, '#7a2a1a');
+  rect(fx(8), by + 9 + bob, 4, 1, C.adrianSkinShade);
+  rect(fx(4), by + 10 + bob, 12, 9, C.adrianShirt);
+  rect(fx(4), by + 10 + bob, 12, 1, C.adrianShirtLt);
+  rect(fx(4), by + 18 + bob, 12, 1, C.adrianShirtDk);
+  rect(fx(4), by + 10 + bob, 1, 2, C.adrianShirtLt);
+  rect(fx(15), by + 10 + bob, 1, 2, C.adrianShirtLt);
+  const ax = fx(flip?7:7), ay = by + 12 + bob;
+  rect(ax + 1, ay, 3, 1, C.adrianA);
+  rect(ax, ay + 1, 5, 1, C.adrianA);
+  rect(ax, ay + 2, 1, 5, C.adrianA);
+  rect(ax + 4, ay + 2, 1, 5, C.adrianA);
+  rect(ax + 1, ay + 4, 3, 1, C.adrianA);
+  const armSwing = Math.floor(Math.sin(animT) * 1);
+  rect(fx(3), by + 11 + bob + armSwing, 2, 5, C.adrianShirt);
+  rect(fx(15), by + 11 + bob - armSwing, 2, 5, C.adrianShirt);
+  rect(fx(3), by + 16 + bob + armSwing, 2, 2, C.adrianSkin);
+  rect(fx(15), by + 16 + bob - armSwing, 2, 2, C.adrianSkin);
+  rect(fx(4), by + 19 + bob, 12, 1, '#3a1a08');
+  rect(fx(9), by + 19 + bob, 2, 1, C.gold);
+  if (legFrame === 0) {
+    rect(fx(5), by + 20 + bob, 3, 5, C.adrianPants);
+    rect(fx(11), by + 20 + bob, 3, 5, C.adrianPants);
+    rect(fx(5), by + 20 + bob, 3, 1, C.adrianPantsLt);
+    rect(fx(11), by + 20 + bob, 3, 1, C.adrianPantsLt);
+    rect(fx(4), by + 25 + bob, 4, 3, C.adrianBoot);
+    rect(fx(10), by + 25 + bob, 4, 3, C.adrianBoot);
+  } else {
+    rect(fx(5), by + 20 + bob, 3, 4, C.adrianPants);
+    rect(fx(11), by + 21 + bob, 3, 4, C.adrianPants);
+    rect(fx(5), by + 20 + bob, 3, 1, C.adrianPantsLt);
+    rect(fx(11), by + 21 + bob, 3, 1, C.adrianPantsLt);
+    rect(fx(3), by + 24 + bob, 5, 3, C.adrianBoot);
+    rect(fx(11), by + 25 + bob, 4, 3, C.adrianBoot);
+  }
+}
+
+function drawSam(x, y, t, holdBottle) {
+  const bob = Math.floor(Math.sin(t * 0.08) * 1);
+  const bx = Math.floor(x), by = Math.floor(y) + bob;
+  for (let r = 10; r > 0; r -= 2) {
+    ctx.fillStyle = `rgba(255,240,140,${0.06 + (10-r)*0.02})`;
+    ctx.fillRect(Math.floor(offX() + (bx - r) * scale), Math.floor(offY() + (by - r) * scale), Math.ceil((20 + r*2) * scale), Math.ceil((26 + r*2) * scale));
+  }
+  rect(bx + 3, by, 14, 11, C.samSkin);
+  rect(bx + 2, by + 2, 1, 6, C.samSkin);
+  rect(bx + 17, by + 2, 1, 6, C.samSkin);
+  rect(bx + 3, by + 9, 14, 2, '#d8a878');
+  rect(bx + 8, by, 4, 2, C.samHair);
+  rect(bx + 9, by - 1, 2, 1, C.samHair);
+  rect(bx + 6, by + 4, 2, 2, C.eyeW);
+  rect(bx + 12, by + 4, 2, 2, C.eyeW);
+  rect(bx + 7, by + 5, 1, 1, C.eyeB);
+  rect(bx + 13, by + 5, 1, 1, C.eyeB);
+  rect(bx + 4, by + 7, 2, 1, '#ff9a9a');
+  rect(bx + 14, by + 7, 2, 1, '#ff9a9a');
+  rect(bx + 8, by + 8, 4, 1, '#c83a3a');
+  rect(bx + 9, by + 9, 2, 1, '#ff6a8a');
+  rect(bx + 4, by + 11, 12, 6, C.samSkin);
+  rect(bx + 3, by + 16, 14, 5, C.samDiaper);
+  rect(bx + 3, by + 16, 14, 1, C.samDiaperShade);
+  rect(bx + 3, by + 20, 14, 1, C.samDiaperShade);
+  rect(bx + 5, by + 21, 3, 4, C.samSkin);
+  rect(bx + 12, by + 21, 3, 4, C.samSkin);
+  rect(bx + 4, by + 25, 4, 1, C.samSkin);
+  rect(bx + 12, by + 25, 4, 1, C.samSkin);
+  const wave = Math.sin(t * 0.12) > 0 ? 1 : 0;
+  rect(bx + 1, by + 12 - wave, 3, 5, C.samSkin);
+  rect(bx + 16, by + 12 - (1-wave), 3, 5, C.samSkin);
+  if (holdBottle !== false) {
+    const btX = bx + 16, btY = by + 13;
+    rect(btX, btY, 4, 6, C.samBottle);
+    rect(btX, btY, 4, 1, C.samBottleCap);
+    rect(btX, btY + 1, 4, 1, '#ffb2c8');
+    rect(btX + 1, btY + 2, 2, 3, C.samBottleMilk);
+  }
+}
+
+function drawMonster(m) {
+  const theme = THEMES[m.level];
+  const bx = Math.floor(m.x), by = Math.floor(m.y);
+  // Squashed state
+  if (!m.alive) {
+    const squashH = Math.max(3, 8 - m.squashT);
+    const colIdx = m.type === 'a' ? 0 : m.type === 'b' ? 1 : 2;
+    ctx.globalAlpha = Math.max(0, 1 - m.squashT / 30);
+    rect(bx, by + 20 - squashH, 20, squashH, theme.monsterCols[colIdx]);
+    rect(bx + 2, by + 20 - squashH, 3, 2, '#fff');
+    rect(bx + 14, by + 20 - squashH, 3, 2, '#fff');
+    ctx.globalAlpha = 1;
+    return;
+  }
+  const bob = Math.floor(Math.sin(m.t * 0.15) * 1);
+  const colIdx = m.type === 'a' ? 0 : m.type === 'b' ? 1 : 2;
+  const col = theme.monsterCols[colIdx];
+  const shade = theme.monsterShade;
+  if (m.level === 1) {
+    rect(bx + 2, by + 4 + bob, 16, 14, col);
+    rect(bx + 1, by + 7 + bob, 18, 10, col);
+    rect(bx + 3, by + 16 + bob, 14, 2, shade);
+    rect(bx + 3, by + 18 + bob, 4, 2, '#2a1a2a');
+    rect(bx + 13, by + 18 + bob, 4, 2, '#2a1a2a');
+    rect(bx + 4, by + 7 + bob, 4, 4, C.eyeW);
+    rect(bx + 12, by + 7 + bob, 4, 4, C.eyeW);
+    const ex = Math.floor(Math.sin(m.t * 0.1) * 1);
+    rect(bx + 5 + ex, by + 8 + bob, 2, 2, C.eyeB);
+    rect(bx + 13 + ex, by + 8 + bob, 2, 2, C.eyeB);
+    rect(bx + 8, by + 13 + bob, 4, 1, '#c83a3a');
+    rect(bx + 9, by + 14 + bob, 2, 2, '#ff6a8a');
+    rect(bx + 3, by + 2 + bob, 2, 3, col);
+    rect(bx + 15, by + 2 + bob, 2, 3, col);
+  } else if (m.level === 2) {
+    rect(bx - 2, by + 2 + bob, 24, 18, col);
+    rect(bx, by + 5 + bob, 20, 14, col);
+    rect(bx + 2, by + 20 + bob, 16, 2, shade);
+    rect(bx, by + 20 + bob, 5, 2, '#0a0a0a');
+    rect(bx + 15, by + 20 + bob, 5, 2, '#0a0a0a');
+    rect(bx + 2, by - 2 + bob, 3, 4, col);
+    rect(bx + 9, by - 3 + bob, 2, 5, col);
+    rect(bx + 15, by - 2 + bob, 3, 4, col);
+    rect(bx + 3, by + 5 + bob, 5, 5, C.eyeW);
+    rect(bx + 12, by + 5 + bob, 5, 5, C.eyeW);
+    const ex = Math.floor(Math.sin(m.t * 0.15) * 1);
+    rect(bx + 5 + ex, by + 7 + bob, 2, 3, '#ff2020');
+    rect(bx + 14 + ex, by + 7 + bob, 2, 3, '#ff2020');
+    rect(bx + 3, by + 4 + bob, 5, 1, '#000');
+    rect(bx + 12, by + 4 + bob, 5, 1, '#000');
+    rect(bx + 5, by + 13 + bob, 2, 3, '#fff');
+    rect(bx + 13, by + 13 + bob, 2, 3, '#fff');
+    rect(bx + 8, by + 13 + bob, 4, 3, '#3a0a0a');
+    rect(bx + 8, by + 16 + bob, 2, 2, '#ff2a5a');
+  } else {
+    rect(bx - 4, by + bob, 28, 24, col);
+    rect(bx - 2, by + 3 + bob, 24, 20, col);
+    rect(bx + 2, by + 22 + bob, 16, 3, shade);
+    rect(bx - 2, by + 24 + bob, 6, 3, '#0a0a0a');
+    rect(bx + 16, by + 24 + bob, 6, 3, '#0a0a0a');
+    rect(bx - 3, by - 6 + bob, 3, 8, col);
+    rect(bx - 4, by - 7 + bob, 4, 4, col);
+    rect(bx + 20, by - 6 + bob, 3, 8, col);
+    rect(bx + 20, by - 7 + bob, 4, 4, col);
+    rect(bx + 8, by - 5 + bob, 4, 5, col);
+    rect(bx - 4, by + 18 + bob, 3, 2, col);
+    rect(bx + 21, by + 18 + bob, 3, 2, col);
+    rect(bx + 1, by + 4 + bob, 7, 7, '#000');
+    rect(bx + 12, by + 4 + bob, 7, 7, '#000');
+    rect(bx + 2, by + 5 + bob, 5, 5, '#fff');
+    rect(bx + 13, by + 5 + bob, 5, 5, '#fff');
+    const glow = (Math.floor(m.t / 10) % 2 === 0) ? '#ffff00' : '#ff4400';
+    rect(bx + 3, by + 6 + bob, 3, 3, glow);
+    rect(bx + 14, by + 6 + bob, 3, 3, glow);
+    rect(bx + 1, by + 2 + bob, 7, 2, '#000');
+    rect(bx + 12, by + 2 + bob, 7, 2, '#000');
+    rect(bx + 5, by + 14 + bob, 3, 4, '#fff');
+    rect(bx + 8, by + 15 + bob, 4, 3, '#fff');
+    rect(bx + 12, by + 14 + bob, 3, 4, '#fff');
+    rect(bx + 6, by + 18 + bob, 2, 3, '#fff');
+    rect(bx + 12, by + 18 + bob, 2, 3, '#fff');
+    rect(bx + 8, by + 18 + bob, 4, 3, '#2a0000');
+    if (Math.floor(m.t / 20) % 3 === 0) rect(bx + 5, by - 10 + bob, 2, 3, '#ff5a00');
+  }
+}
+
+function drawProjectile(pr) {
+  const bx = Math.floor(pr.x), by = Math.floor(pr.y);
+  if (pr.kind === 'thorn') {
+    // Spiky brown cactus thorn
+    rect(bx + 2, by, 4, 2, '#3a7a3a');
+    rect(bx, by + 2, 8, 3, '#5a9a4a');
+    rect(bx + 1, by + 5, 6, 2, '#3a7a3a');
+    rect(bx + 3, by + 1, 2, 1, '#ffffff');
+    // Spikes
+    rect(bx, by + 3, 1, 1, '#fff');
+    rect(bx + 7, by + 3, 1, 1, '#fff');
+  } else if (pr.kind === 'poison') {
+    // Green glowing poison glob
+    const pulse = Math.floor(Math.sin(pr.t * 0.4) * 1);
+    rect(bx + 2, by + 1, 4, 1, '#8aff6a');
+    rect(bx + 1, by + 2, 6, 4, '#5aff3a');
+    rect(bx + 2, by + 6, 4, 1, '#3acc2a');
+    rect(bx + 3, by + 2, 2, 1, '#cfff9a');
+    // Drip
+    rect(bx + 3, by + 7 + pulse, 2, 2, '#3acc2a');
+  } else if (pr.kind === 'fireball') {
+    // Flaming fireball
+    const flick = Math.floor(Math.sin(pr.t * 0.6) * 1);
+    rect(bx + 2, by + 1, 4, 1, '#ffff60');
+    rect(bx + 1, by + 2, 6, 4, '#ff6a00');
+    rect(bx + 2, by + 6, 4, 1, '#c82a00');
+    rect(bx + 3, by + 3, 2, 2, '#ffff60');
+    // Flame trail
+    rect(bx - 2 + flick, by + 2, 2, 3, '#ff3a00');
+    rect(bx - 4 + flick, by + 3, 2, 2, '#aa1a00');
+    // Spark
+    if (pr.t % 6 < 3) rect(bx + 4, by - 1, 1, 1, '#ffff00');
+  }
+}
+
+function drawSquashParticles() {
+  for (const sp of squashParticles) {
+    const alpha = sp.life / 20;
+    ctx.globalAlpha = alpha;
+    rect(sp.x - camY * 0 + sp.x - sp.x, 0, 0, 0, '#fff'); // no-op to keep style
+    rect(Math.floor(sp.x), Math.floor(sp.y - camY), 2, 2, sp.color);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawStar(s) {
+  if (s.taken) return;
+  const bx = Math.floor(s.x) - 5, by = Math.floor(s.y) + Math.floor(Math.sin(s.t * 0.1) * 2);
+  rect(bx + 4, by, 2, 1, C.gold);
+  rect(bx + 3, by + 1, 4, 1, C.gold);
+  rect(bx, by + 2, 10, 2, C.gold);
+  rect(bx + 1, by + 4, 8, 1, C.goldDk);
+  rect(bx + 2, by + 5, 2, 1, C.goldDk);
+  rect(bx + 6, by + 5, 2, 1, C.goldDk);
+  if (Math.floor(s.t) % 20 < 10) rect(bx + 4, by - 2, 1, 1, '#fff');
+}
+
+function drawDad(x, y, t) {
+  const bob = Math.floor(Math.sin(t * 0.09 + 1) * 1);
+  const bx = x, by = y + bob;
+  rect(bx + 3, by, 10, 2, C.dadHair); rect(bx + 2, by + 1, 12, 2, C.dadHair);
+  rect(bx + 3, by + 2, 10, 7, C.dadSkin); rect(bx + 3, by + 8, 10, 1, '#d8a878');
+  rect(bx + 6, by + 5, 1, 1, C.eyeB); rect(bx + 10, by + 5, 1, 1, C.eyeB);
+  rect(bx + 7, by + 7, 3, 1, '#7a2a1a'); rect(bx + 7, by + 9, 3, 1, '#d8a878');
+  rect(bx + 2, by + 10, 12, 8, C.dadShirt); rect(bx + 2, by + 10, 12, 1, C.dadShirtLt);
+  rect(bx + 3, by + 18, 10, 5, C.dadPants);
+  const wave = Math.sin(t * 0.15 + 1) > 0 ? -3 : 0;
+  rect(bx, by + 9 + wave, 2, 6, C.dadShirt); rect(bx + 14, by + 9 - wave, 2, 6, C.dadShirt);
+  rect(bx, by + 14 + wave, 2, 2, C.dadSkin); rect(bx + 14, by + 14 - wave, 2, 2, C.dadSkin);
+  rect(bx + 4, by + 23, 3, 2, '#1a1a1a'); rect(bx + 9, by + 23, 3, 2, '#1a1a1a');
+}
+
+function drawMom(x, y, t) {
+  const bob = Math.floor(Math.sin(t * 0.1) * 1);
+  const bx = x, by = y + bob;
+  rect(bx + 2, by, 12, 4, C.momHair); rect(bx + 1, by + 2, 14, 5, C.momHair);
+  rect(bx + 1, by + 7, 2, 5, C.momHair); rect(bx + 13, by + 7, 2, 5, C.momHair);
+  rect(bx + 3, by + 3, 10, 6, C.momSkin);
+  rect(bx + 6, by + 5, 1, 1, C.eyeB); rect(bx + 10, by + 5, 1, 1, C.eyeB);
+  rect(bx + 7, by + 7, 3, 1, '#c83a3a');
+  rect(bx + 2, by + 9, 12, 9, C.momDress); rect(bx + 2, by + 9, 12, 1, C.momDressLt);
+  rect(bx + 1, by + 18, 14, 4, C.momDress);
+  const wave = Math.sin(t * 0.15) > 0 ? -3 : 0;
+  rect(bx, by + 9 + wave, 2, 6, C.momSkin); rect(bx + 14, by + 9 - wave, 2, 6, C.momSkin);
+  rect(bx + 4, by + 22, 2, 3, C.momSkin); rect(bx + 10, by + 22, 2, 3, C.momSkin);
+}
+
+function drawSisTan(x, y, t) {
+  const bob = Math.floor(Math.sin(t * 0.12 + 2) * 1);
+  const bx = x, by = y + bob;
+  rect(bx + 2, by, 12, 3, C.sis1Hair); rect(bx + 1, by + 2, 14, 5, C.sis1Hair);
+  rect(bx + 1, by + 7, 2, 6, C.sis1Hair); rect(bx + 13, by + 7, 2, 6, C.sis1Hair);
+  rect(bx + 3, by + 3, 10, 6, C.sis1Skin);
+  rect(bx + 6, by + 5, 1, 1, C.eyeB); rect(bx + 10, by + 5, 1, 1, C.eyeB);
+  rect(bx + 7, by + 7, 3, 1, '#a82a3a');
+  rect(bx + 2, by + 9, 12, 10, C.sis1Dress); rect(bx + 2, by + 9, 12, 1, C.sis1DressLt);
+  rect(bx + 1, by + 19, 14, 3, C.sis1Dress);
+  const wave = Math.sin(t * 0.15 + 2) > 0 ? -3 : 0;
+  rect(bx, by + 9 + wave, 2, 6, C.sis1Skin); rect(bx + 14, by + 9 - wave, 2, 6, C.sis1Skin);
+  rect(bx + 4, by + 22, 2, 4, C.sis1Skin); rect(bx + 10, by + 22, 2, 4, C.sis1Skin);
+}
+
+function drawSisLight(x, y, t) {
+  const bob = Math.floor(Math.sin(t * 0.11 + 3) * 1);
+  const bx = x, by = y + bob;
+  rect(bx + 2, by + 1, 12, 3, C.sis2Hair); rect(bx + 1, by + 3, 14, 4, C.sis2Hair);
+  rect(bx + 1, by + 7, 2, 4, C.sis2Hair); rect(bx + 13, by + 7, 2, 4, C.sis2Hair);
+  rect(bx + 3, by + 4, 10, 6, C.sis2Skin);
+  rect(bx + 6, by + 6, 1, 1, C.eyeB); rect(bx + 10, by + 6, 1, 1, C.eyeB);
+  rect(bx + 7, by + 8, 3, 1, '#c83a3a');
+  rect(bx + 2, by + 10, 12, 9, C.sis2Dress); rect(bx + 2, by + 10, 12, 1, C.sis2DressLt);
+  rect(bx + 1, by + 19, 14, 3, C.sis2Dress);
+  const wave = Math.sin(t * 0.15 + 3) > 0 ? -3 : 0;
+  rect(bx, by + 10 + wave, 2, 6, C.sis2Skin); rect(bx + 14, by + 10 - wave, 2, 6, C.sis2Skin);
+  rect(bx + 4, by + 22, 2, 3, C.sis2Skin); rect(bx + 10, by + 22, 2, 3, C.sis2Skin);
+}
+
+function drawBackground(cam) {
+  const theme = THEMES[state.level];
+  let yy = 0;
+  for (const b of theme.skyBands) { rect(0, yy, VW, b.h, b.c); yy += b.h; }
+  if (state.level === 1) drawDesertBG(cam, theme);
+  else if (state.level === 2) drawJungleBG(cam, theme);
+  else drawVolcanoBG(cam, theme);
+  const groundY = worldH - 30 - cam;
+  if (groundY < VH + 30) {
+    rect(0, groundY, VW, 30, theme.sand);
+    rect(0, groundY, VW, 3, theme.ground);
+    rect(0, groundY + 28, VW, 2, theme.ground);
+    if (theme.decor === 'saguaro') for (let i = 0; i < 3; i++) drawSaguaro(20 + i * 80, groundY - 26);
+    else if (theme.decor === 'tree') for (let i = 0; i < 3; i++) drawJungleTree(20 + i * 80, groundY - 30);
+    else for (let i = 0; i < 3; i++) drawSkull(20 + i * 80, groundY - 14);
+  }
+}
+
+function drawDesertBG(cam, theme) {
+  const sunY = 50 - cam * 0.1;
+  rect(VW - 60, sunY, 32, 32, '#ffe28a');
+  rect(VW - 58, sunY - 2, 28, 36, '#ffe28a');
+  rect(VW - 56, sunY + 2, 24, 28, '#fff2a8');
+  const mountY = 200 - cam * 0.15;
+  drawMountainRange(mountY, theme.mountain1);
+  drawMountainRange(mountY + 20, theme.mountain2);
+  const cityY = 260 - cam * 0.25;
+  drawCity(cityY);
+  for (let i = 0; i < 4; i++) {
+    const cx = (i * 70 + (state.t * 0.15)) % (VW + 40) - 20;
+    const cy = 60 + i * 50 - cam * 0.2;
+    if (cy > -20 && cy < VH) drawCloud(cx, cy);
+  }
+}
+
+function drawJungleBG(cam, theme) {
+  const moonY = 40 - cam * 0.1;
+  rect(VW - 60, moonY, 28, 28, '#c8e8ff');
+  rect(VW - 58, moonY - 2, 24, 32, '#c8e8ff');
+  rect(VW - 54, moonY + 2, 18, 22, '#e8f8ff');
+  rect(VW - 50, moonY + 4, 4, 4, '#8ac8ea');
+  rect(VW - 42, moonY + 12, 3, 3, '#8ac8ea');
+  for (let i = 0; i < 15; i++) {
+    const sx = (i * 37) % VW, sy = (i * 13) % 120;
+    if ((state.t/10 + i) % 15 < 8) rect(sx, sy, 1, 1, '#fff');
+  }
+  const mountY = 200 - cam * 0.15;
+  drawMountainRange(mountY, theme.mountain1);
+  drawMountainRange(mountY + 20, theme.mountain2);
+  const treeY = 260 - cam * 0.25;
+  for (let i = 0; i < 10; i++) {
+    const tx = i * 25, th = 40 + (i % 3) * 15;
+    rect(tx + 10, treeY - th, 6, th, '#0a1a0a');
+    rect(tx, treeY - th - 6, 26, 16, '#0a2010');
+    rect(tx + 3, treeY - th - 10, 20, 10, '#0a2010');
+  }
+  for (let i = 0; i < 5; i++) {
+    const fx = (i * 60 + state.t * 0.3) % (VW + 40) - 20;
+    const fy = 80 + i * 60 - cam * 0.2;
+    if (fy > -20 && fy < VH) drawFog(fx, fy);
+  }
+  for (let i = 0; i < 3; i++) {
+    const bx = (i * 90 + state.t * 0.6) % (VW + 20);
+    const by = 80 + Math.sin(state.t * 0.08 + i) * 20 - cam * 0.3;
+    if (by > 0 && by < VH) drawBat(bx, by, state.t);
+  }
+}
+
+function drawVolcanoBG(cam, theme) {
+  const moonY = 50 - cam * 0.1;
+  rect(VW - 60, moonY, 32, 32, '#ff4a2a');
+  rect(VW - 58, moonY - 2, 28, 36, '#ff6a3a');
+  rect(VW - 54, moonY + 4, 18, 18, '#ff8a5a');
+  if ((state.t / 40) % 5 < 0.5) {
+    ctx.fillStyle = 'rgba(255,200,100,0.2)';
+    ctx.fillRect(offX(), offY(), VW * scale, 200 * scale);
+  }
+  const mountY = 180 - cam * 0.15;
+  drawMountainRange(mountY, '#2a0000');
+  drawMountainRange(mountY + 15, '#4a0a00');
+  const vpY = 250 - cam * 0.25;
+  for (let i = 0; i < 4; i++) {
+    const vx = i * 60 + 10;
+    rect(vx, vpY - 40, 40, 40, '#1a0000');
+    rect(vx + 5, vpY - 50, 30, 10, '#1a0000');
+    rect(vx + 10, vpY - 55, 20, 5, '#ff5a00');
+    rect(vx + 12, vpY - 58, 16, 3, '#ffaa00');
+    rect(vx + 14, vpY - 50, 2, 10, '#ff3a00');
+  }
+  for (let i = 0; i < 20; i++) {
+    const ex = (i * 23 + state.t * 0.3) % VW;
+    const ey = ((i * 31 + state.t * 1.5) % VH);
+    rect(ex, ey, 1, 1, i % 2 === 0 ? '#ff8a3a' : '#ffd23a');
+  }
+}
+
+function drawMountainRange(y, color) {
+  const peaks = [0, 30, 60, 100, 140, 180, 220, 240];
+  const heights = [25, 40, 35, 50, 30, 45, 38, 40];
+  for (let i = 0; i < peaks.length - 1; i++) {
+    const x = peaks[i], nx = peaks[i+1];
+    const h = heights[i];
+    for (let j = 0; j < h; j++) {
+      const w = Math.max(1, Math.floor((nx - x) * (1 - j / h)));
+      rect(x + Math.floor(((nx - x) - w) / 2), y + h - j, w, 2, color);
+    }
+  }
+  rect(0, y + 50, VW, 20, color);
+}
+
+function drawCity(y) {
+  const buildings = [{x:8,w:18,h:45,c:'#1a0830'},{x:28,w:14,h:30,c:'#0a0420'},{x:44,w:22,h:60,c:'#2a1440'},{x:68,w:16,h:38,c:'#1a0830'},{x:86,w:20,h:52,c:'#0a0420'},{x:108,w:16,h:42,c:'#2a1440'},{x:126,w:14,h:34,c:'#1a0830'},{x:142,w:22,h:50,c:'#0a0420'},{x:166,w:16,h:38,c:'#2a1440'},{x:184,w:18,h:52,c:'#1a0830'},{x:204,w:14,h:34,c:'#0a0420'},{x:220,w:14,h:30,c:'#2a1440'}];
+  for (const b of buildings) {
+    rect(b.x, y - b.h, b.w, b.h, b.c);
+    for (let wy = y - b.h + 4; wy < y - 4; wy += 5) {
+      for (let wx = b.x + 2; wx < b.x + b.w - 2; wx += 4) {
+        if ((wx + wy) % 7 < 3) rect(wx, wy, 1, 1, '#ffd26a');
+      }
+    }
+  }
+}
+
+function drawCloud(x, y) {
+  rect(x + 2, y, 8, 3, '#fff5e1');
+  rect(x, y + 2, 12, 3, '#fff5e1');
+  rect(x + 2, y + 5, 8, 2, '#e8d5b8');
+}
+
+function drawFog(x, y) {
+  rect(x + 2, y, 14, 3, 'rgba(180,220,200,0.3)');
+  rect(x, y + 2, 18, 3, 'rgba(180,220,200,0.3)');
+  rect(x + 4, y + 5, 12, 2, 'rgba(180,220,200,0.2)');
+}
+
+function drawBat(x, y, t) {
+  const wing = Math.floor(Math.sin(t * 0.4) * 2);
+  rect(x + 3, y + 1, 2, 3, '#1a0a2a');
+  rect(x, y + wing, 3, 2, '#1a0a2a');
+  rect(x + 5, y + wing, 3, 2, '#1a0a2a');
+  rect(x - 2, y - 1 + wing, 2, 1, '#1a0a2a');
+  rect(x + 8, y - 1 + wing, 2, 1, '#1a0a2a');
+  rect(x + 3, y, 1, 1, '#ff3a3a');
+}
+
+function drawSaguaro(x, y) {
+  rect(x, y, 6, 26, C.cactus);
+  rect(x + 1, y, 4, 26, C.cactusDk);
+  rect(x - 3, y + 8, 3, 2, C.cactus);
+  rect(x - 3, y + 4, 2, 6, C.cactus);
+  rect(x + 6, y + 12, 3, 2, C.cactus);
+  rect(x + 7, y + 6, 2, 8, C.cactus);
+  rect(x + 2, y + 4, 1, 1, C.cactusDk);
+  rect(x + 2, y + 12, 1, 1, C.cactusDk);
+}
+
+function drawJungleTree(x, y) {
+  rect(x + 4, y + 10, 4, 20, '#3a1a08');
+  rect(x + 5, y + 10, 2, 20, '#5a3a1a');
+  rect(x, y, 12, 14, '#1a4a1a');
+  rect(x + 2, y - 3, 8, 6, '#2a5a2a');
+  rect(x - 2, y + 4, 4, 6, '#1a3a1a');
+  rect(x + 10, y + 4, 4, 6, '#1a3a1a');
+  rect(x + 3, y + 5, 1, 1, '#ffff00');
+  rect(x + 8, y + 7, 1, 1, '#ffff00');
+}
+
+function drawSkull(x, y) {
+  rect(x + 2, y, 10, 10, '#c8c8c8');
+  rect(x, y + 2, 14, 6, '#c8c8c8');
+  rect(x + 3, y + 10, 8, 3, '#c8c8c8');
+  rect(x + 3, y + 3, 3, 3, '#1a0a0a');
+  rect(x + 8, y + 3, 3, 3, '#1a0a0a');
+  rect(x + 5, y + 7, 1, 2, '#1a0a0a');
+  rect(x + 8, y + 7, 1, 2, '#1a0a0a');
+  rect(x + 4, y + 11, 1, 2, '#1a0a0a');
+  rect(x + 7, y + 11, 1, 2, '#1a0a0a');
+  rect(x + 10, y + 11, 1, 2, '#1a0a0a');
+}
+
+function drawPlatform(p) {
+  if (p.ground) return;
+  const theme = THEMES[state.level];
+  rect(p.x, p.y, p.w, p.h, theme.platformFill);
+  rect(p.x, p.y, p.w, 2, theme.platformLt);
+  rect(p.x, p.y + p.h - 2, p.w, 2, theme.platformDk);
+  for (let i = 0; i < p.w; i += 10) {
+    rect(p.x + i, p.y + 2, 1, p.h - 4, theme.platformDk);
+    rect(p.x + i + 4, p.y + p.h/2 - 1, 1, 1, theme.platformDetail);
+  }
+}
+
+function drawText(str, x, y, size, color, shadow) {
+  ctx.save();
+  const pxSize = Math.max(6, Math.floor(size * scale));
+  ctx.font = `${pxSize}px 'Press Start 2P', monospace`;
+  ctx.textBaseline = 'top';
+  if (shadow) { ctx.fillStyle = shadow; ctx.fillText(str, Math.floor(offX() + x * scale + 2), Math.floor(offY() + y * scale + 2)); }
+  ctx.fillStyle = color;
+  ctx.fillText(str, Math.floor(offX() + x * scale), Math.floor(offY() + y * scale));
+  ctx.restore();
+}
+
+function drawHUD() {
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(offX(), offY(), VW * scale, 16 * scale);
+  drawText('★' + state.totalStars, 6, 5, 7, C.gold, C.textShadow);
+  drawText('LVL ' + state.level, VW/2 - 20, 5, 7, '#fff', C.textShadow);
+  const height = Math.max(0, Math.floor(((worldH - 30) - (player.y + player.h)) / 10));
+  drawText('H:' + height, VW - 40, 5, 7, '#fff', C.textShadow);
+}
+
+function drawFamilyAtBottom(cam) {
+  const groundY = worldH - 30;
+  if (groundY - cam > VH + 10) return;
+  const y = groundY - 26;
+  drawDad(140, y - cam, state.t);
+  drawMom(165, y - cam + 1, state.t);
+  drawSisTan(190, y - cam - 1, state.t);
+  drawSisLight(215, y - cam + 1, state.t);
+  state.cheerTimer++;
+  if (state.cheerTimer > 140) { state.cheerTimer = 0; state.cheerIndex = (state.cheerIndex + 1) % cheers.length; }
+  drawBubble(120, y - cam - 24, cheers[state.cheerIndex]);
+}
+
+function drawBubble(x, y, text) {
+  const w = Math.min(text.length * 5 + 8, 110);
+  const h = 13;
+  rect(x, y, w, h, '#fff');
+  rect(x - 1, y + 1, 1, h - 2, '#fff');
+  rect(x + w, y + 1, 1, h - 2, '#fff');
+  rect(x + 1, y - 1, w - 2, 1, '#fff');
+  rect(x + 1, y + h, w - 2, 1, '#fff');
+  rect(x + 14, y + h, 2, 2, '#fff');
+  rect(x + 15, y + h + 2, 2, 2, '#fff');
+  ctx.save();
+  ctx.fillStyle = '#1a0a2a';
+  const pxSize = Math.max(5, Math.floor(4.5 * scale));
+  ctx.font = `${pxSize}px 'Press Start 2P', monospace`;
+  ctx.textBaseline = 'top';
+  ctx.fillText(text, Math.floor(offX() + (x + 3) * scale), Math.floor(offY() + (y + 4) * scale));
+  ctx.restore();
+}
+
+const FONT = {
+  'A':['01110','10001','10001','11111','10001','10001','10001'],'B':['11110','10001','10001','11110','10001','10001','11110'],
+  'C':['01111','10000','10000','10000','10000','10000','01111'],'D':['11110','10001','10001','10001','10001','10001','11110'],
+  'E':['11111','10000','10000','11110','10000','10000','11111'],'F':['11111','10000','10000','11110','10000','10000','10000'],
+  'G':['01111','10000','10000','10111','10001','10001','01111'],'H':['10001','10001','10001','11111','10001','10001','10001'],
+  'I':['11111','00100','00100','00100','00100','00100','11111'],'L':['10000','10000','10000','10000','10000','10000','11111'],
+  'M':['10001','11011','10101','10001','10001','10001','10001'],'N':['10001','11001','10101','10011','10001','10001','10001'],
+  'O':['01110','10001','10001','10001','10001','10001','01110'],'P':['11110','10001','10001','11110','10000','10000','10000'],
+  'R':['11110','10001','10001','11110','10100','10010','10001'],'S':['01111','10000','10000','01110','00001','00001','11110'],
+  'T':['11111','00100','00100','00100','00100','00100','00100'],'U':['10001','10001','10001','10001','10001','10001','01110'],
+  'V':['10001','10001','10001','10001','10001','01010','00100'],'W':['10001','10001','10001','10001','10101','11011','10001'],
+  'Y':['10001','10001','01010','00100','00100','00100','00100'],' ':['00000','00000','00000','00000','00000','00000','00000'],
+  '!':['00100','00100','00100','00100','00100','00000','00100'],'1':['00100','01100','00100','00100','00100','00100','01110'],
+  '2':['01110','10001','00001','00010','00100','01000','11111'],'3':['11110','00001','00001','01110','00001','00001','11110']
+};
+
+function drawBlockTitle(text, x, y, size, fill, outline, shadow) {
+  for (let i = 0; i < text.length; i++) {
+    const g = FONT[text[i].toUpperCase()];
+    if (!g) continue;
+    const gx = x + i * 6 * size;
+    if (shadow) drawGlyph(g, gx + size*1.5, y + size*1.5, size, shadow);
+    if (outline) for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]]) drawGlyph(g, gx + dx, y + dy, size, outline);
+    drawGlyph(g, gx, y, size, fill);
+  }
+}
+
+function drawGlyph(g, x, y, size, color) {
+  for (let r = 0; r < g.length; r++) {
+    for (let c = 0; c < g[r].length; c++) {
+      if (g[r][c] === '1') rect(x + c * size, y + r * size, size, size, color);
+    }
+  }
+}
+
+function drawTitle() {
+  state.t++;
+  const bands = [{c:'#1a0a3a',h:50},{c:'#4a1a5a',h:40},{c:'#8a2a6a',h:50},{c:'#c84a5a',h:50},{c:'#ff8a3a',h:60},{c:'#ffb86a',h:177}];
+  let yy = 0;
+  for (const b of bands) { rect(0, yy, VW, b.h, b.c); yy += b.h; }
+  for (let i = 0; i < 8; i++) {
+    const ang = i * (Math.PI / 8) + state.t * 0.003;
+    const cx = VW/2, cy = 110;
+    const len = 180;
+    for (let d = 0; d < len; d += 2) {
+      const x = cx + Math.cos(ang) * d;
+      const y = cy + Math.sin(ang) * d;
+      if (x < 0 || x > VW || y < 0 || y > VH) break;
+      if (d > 10 && d % 8 < 4) {
+        ctx.fillStyle = `rgba(255,220,120,${0.15 * (1 - d/len)})`;
+        ctx.fillRect(Math.floor(offX() + x * scale), Math.floor(offY() + y * scale), Math.ceil(2 * scale), Math.ceil(2 * scale));
+      }
+    }
+  }
+  for (let i = 0; i < 20; i++) {
+    const sx = (i * 37) % VW, sy = (i * 13) % 90;
+    if ((state.t/8 + i) % 12 < 6) rect(sx, sy, 1, 1, '#fff');
+  }
+  drawCity(200);
+  drawMountainRange(160, '#2a1040');
+  drawText('DESIGNED BY UNCLE MARIO', VW/2 - 72, 6, 5, '#ffd26a', C.textShadow);
+  drawBlockTitle('SUPER', VW/2 - 45, 30, 3, C.gold, '#c8142a', '#2a0a1a');
+  drawBlockTitle('ADRIAN', VW/2 - 54, 62, 3, '#ff4a4a', '#ffd23a', '#2a0a1a');
+  rect(VW/2 - 60, 98, 120, 12, '#1a0a3a');
+  rect(VW/2 - 60, 98, 120, 2, C.gold);
+  rect(VW/2 - 60, 108, 120, 2, '#8a5a10');
+  drawText("A BROTHER'S QUEST", VW/2 - 54, 101, 5, C.gold, '#000');
+  rect(0, 280, VW, 100, '#3a1a2a');
+  rect(0, 278, VW, 4, '#b8752a');
+  rect(0, 282, VW, 2, '#8a4a1a');
+  drawSaguaro(10, 254);
+  drawSaguaro(220, 254);
+  const t = state.t;
+  drawDad(20, 252, t);
+  drawMom(46, 252, t);
+  drawAdrianBig(100, 236, t);
+  drawSam(146, 224, t, true);
+  if (Math.floor(t/20) % 2 === 0) { rect(140, 220, 2, 2, '#ff5a8a'); rect(168, 226, 2, 2, '#ff5a8a'); }
+  drawSisTan(180, 250, t);
+  drawSisLight(210, 252, t);
+  for (let i = 0; i < 15; i++) {
+    const cx = (i * 23 + t * 0.5) % VW;
+    const cy = (i * 17 + t * 1.2) % 280;
+    const cols = ['#ff3a3a','#3aff6a','#3a9aff','#ffd23a','#ff3aff'];
+    rect(cx, cy, 2, 2, cols[i % cols.length]);
+  }
+}
+
+function drawAdrianBig(x, y, t) {
+  const bx = Math.floor(x), by = Math.floor(y);
+  const bob = Math.floor(Math.sin(t * 0.1) * 1);
+  const cw = Math.floor(Math.sin(t * 0.08) * 2);
+  rect(bx - 6, by + 18 + bob + cw, 6, 14, C.adrianCape);
+  rect(bx - 8, by + 22 + bob + cw, 4, 10, C.adrianCapeDk);
+  rect(bx - 10, by + 26 + bob + cw, 3, 6, C.adrianCape);
+  rect(bx + 30, by + 18 + bob - cw, 6, 14, C.adrianCape);
+  rect(bx + 32, by + 22 + bob - cw, 4, 10, C.adrianCapeDk);
+  rect(bx + 28, by + 22 + bob, 5, 14, C.adrianBag);
+  rect(bx + 28, by + 22 + bob, 5, 2, C.adrianBagLt);
+  rect(bx + 29, by + 26 + bob, 3, 3, '#2a1008');
+  rect(bx + 29, by + 32 + bob, 3, 2, C.adrianBagLt);
+  rect(bx + 8, by + bob, 16, 14, C.adrianSkin);
+  rect(bx + 8, by + 12 + bob, 16, 2, C.adrianSkinShade);
+  rect(bx + 7, by + 6 + bob, 1, 3, C.adrianSkinShade);
+  rect(bx + 24, by + 6 + bob, 1, 3, C.adrianSkinShade);
+  rect(bx + 6, by + bob, 20, 5, C.adrianHat);
+  rect(bx + 4, by + 3 + bob, 24, 3, C.adrianHat);
+  rect(bx + 4, by + 3 + bob, 24, 1, C.adrianHatBand);
+  rect(bx + 8, by + bob, 16, 1, C.adrianHatBand);
+  rect(bx + 14, by + 1 + bob, 4, 2, C.gold);
+  rect(bx + 15, by + 2 + bob, 2, 1, C.goldDk);
+  rect(bx + 10, by + 7 + bob, 3, 3, C.eyeW);
+  rect(bx + 17, by + 7 + bob, 3, 3, C.eyeW);
+  rect(bx + 11, by + 8 + bob, 2, 2, C.eyeB);
+  rect(bx + 18, by + 8 + bob, 2, 2, C.eyeB);
+  rect(bx + 12, by + 8 + bob, 1, 1, C.eyeW);
+  rect(bx + 19, by + 8 + bob, 1, 1, C.eyeW);
+  rect(bx + 10, by + 6 + bob, 3, 1, C.adrianHair);
+  rect(bx + 17, by + 6 + bob, 3, 1, C.adrianHair);
+  rect(bx + 15, by + 10 + bob, 2, 2, C.adrianSkinShade);
+  rect(bx + 12, by + 12 + bob, 8, 1, '#7a2a1a');
+  rect(bx + 13, by + 13 + bob, 6, 1, '#c83a3a');
+  rect(bx + 13, by + 14 + bob, 6, 2, C.adrianSkinShade);
+  rect(bx + 6, by + 16 + bob, 20, 16, C.adrianShirt);
+  rect(bx + 6, by + 16 + bob, 20, 2, C.adrianShirtLt);
+  rect(bx + 6, by + 30 + bob, 20, 2, C.adrianShirtDk);
+  rect(bx + 6, by + 16 + bob, 2, 3, C.adrianShirtLt);
+  rect(bx + 24, by + 16 + bob, 2, 3, C.adrianShirtLt);
+  const ax = bx + 11, ay = by + 19 + bob;
+  rect(ax + 3, ay, 4, 2, C.adrianA);
+  rect(ax + 2, ay + 2, 6, 2, C.adrianA);
+  rect(ax, ay + 4, 2, 8, C.adrianA);
+  rect(ax + 8, ay + 4, 2, 8, C.adrianA);
+  rect(ax + 2, ay + 7, 6, 2, C.adrianA);
+  rect(ax + 1, ay + 12, 2, 1, '#c8c8c8');
+  rect(ax + 7, ay + 12, 2, 1, '#c8c8c8');
+  rect(bx + 4, by + 18 + bob, 3, 10, C.adrianShirt);
+  rect(bx + 25, by + 18 + bob, 3, 10, C.adrianShirt);
+  rect(bx + 4, by + 28 + bob, 3, 3, C.adrianSkin);
+  rect(bx + 25, by + 28 + bob, 3, 3, C.adrianSkin);
+  rect(bx + 3, by + 27 + bob, 4, 3, C.adrianSkin);
+  rect(bx + 25, by + 27 + bob, 4, 3, C.adrianSkin);
+  rect(bx + 6, by + 32 + bob, 20, 2, '#3a1a08');
+  rect(bx + 14, by + 32 + bob, 4, 2, C.gold);
+  rect(bx + 15, by + 32 + bob, 2, 2, C.goldDk);
+  rect(bx + 8, by + 34 + bob, 6, 8, C.adrianPants);
+  rect(bx + 18, by + 34 + bob, 6, 8, C.adrianPants);
+  rect(bx + 8, by + 34 + bob, 6, 1, C.adrianPantsLt);
+  rect(bx + 18, by + 34 + bob, 6, 1, C.adrianPantsLt);
+  rect(bx + 7, by + 42 + bob, 7, 3, C.adrianBoot);
+  rect(bx + 18, by + 42 + bob, 7, 3, C.adrianBoot);
+}
+
+function drawLevelTransition() {
+  state.levelTransitionT++;
+  const t = state.levelTransitionT;
+  const theme = THEMES[state.level];
+  ctx.fillStyle = theme.skyBands[0].c;
+  ctx.fillRect(offX(), offY(), VW * scale, VH * scale);
+  for (let i = 0; i < 30; i++) {
+    const sx = (i * 37 + t) % VW, sy = (i * 23 + t * 0.5) % VH;
+    rect(sx, sy, 2, 2, theme.platformDetail);
+  }
+  drawBlockTitle('LEVEL ' + state.level, VW/2 - 45, 100, 3, theme.platformDetail, '#000', '#000');
+  drawText(theme.name, VW/2 - theme.name.length * 3, 160, 6, '#fff', '#000');
+  drawText('GET READY!', VW/2 - 30, 200, 6, C.gold, '#000');
+  const runX = 60 + (t * 2) % 140;
+  drawAdrian(runX, 250, t * 0.3, 1);
+  if (t > 120) {
+    state.screen = 'play';
+    buildLevel(state.level);
+    camY = worldH - VH;
+    startMusic(state.level);
+  }
+}
+
+// ============ WIN SCREEN ============
+let celebratePositions = null;
+
+function initCelebrate() {
+  celebratePositions = {
+    catchers: [{name:'dad',x:30,y:270},{name:'mom',x:70,y:272},{name:'sis1',x:150,y:268},{name:'sis2',x:190,y:272}],
+    adrian: {x: 108, y: 260},
+    tossOrder: [0, 2, 1, 3],
+    tossDuration: 70
+  };
+  state.celebrateLine = 0;
+  state.celebrateLineTimer = 0;
+}
+
+function spawnFirework() {
+  const colors = ['#ff3a3a','#3aff6a','#3a9aff','#ffd23a','#ff3aff','#ffffff','#ffaa3a','#8affff','#ff6a00'];
+  const color = colors[Math.floor(Math.random() * colors.length)];
+  const fx = 20 + Math.random() * (VW - 40);
+  const fy = 40 + Math.random() * 180;
+  const particles = [];
+  const n = 14 + Math.floor(Math.random() * 8);
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * Math.PI * 2;
+    const speed = 1.2 + Math.random() * 1.5;
+    particles.push({
+      x: fx, y: fy,
+      vx: Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      life: 40 + Math.random() * 20,
+      maxLife: 60,
+      color
+    });
+  }
+  state.fireworks.push({ particles, t: 0 });
+  sfxFirework();
+}
+
+function updateFireworks() {
+  for (const f of state.fireworks) {
+    f.t++;
+    for (const p of f.particles) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.08;
+      p.vx *= 0.98;
+      p.life--;
+    }
+    f.particles = f.particles.filter(p => p.life > 0);
+  }
+  state.fireworks = state.fireworks.filter(f => f.particles.length > 0);
+  // Random new firework
+  if (Math.random() < 0.04) spawnFirework();
+}
+
+function drawFireworks() {
+  for (const f of state.fireworks) {
+    for (const p of f.particles) {
+      const alpha = p.life / p.maxLife;
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      rect(Math.floor(p.x), Math.floor(p.y), 2, 2, p.color);
+      // sparkle trail
+      if (p.life % 2 === 0) rect(Math.floor(p.x - p.vx), Math.floor(p.y - p.vy), 1, 1, '#fff');
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawArizonaSunsetBG(t) {
+  // Dark Arizona sunset - rich deep purples into orange into night
+  const bands = [
+    {c:'#08051a', h: 40},
+    {c:'#1a0833', h: 30},
+    {c:'#2a0a4a', h: 30},
+    {c:'#4a1055', h: 30},
+    {c:'#6a1a55', h: 25},
+    {c:'#8a2a3a', h: 25},
+    {c:'#b8452a', h: 30},
+    {c:'#d85a1a', h: 35},
+    {c:'#9a3a20', h: 182}
+  ];
+  let yy = 0;
+  for (const b of bands) { rect(0, yy, VW, b.h, b.c); yy += b.h; }
+  // Stars in upper sky
+  for (let i = 0; i < 40; i++) {
+    const sx = (i * 37) % VW, sy = (i * 13) % 100;
+    if ((t/6 + i) % 15 < 8) rect(sx, sy, 1, 1, '#fff');
+    if ((t/4 + i * 3) % 20 < 3) rect(sx + 1, sy, 1, 1, '#ffd26a');
+  }
+  // Dark distant mountains
+  drawMountainRange(180, '#1a0820');
+  drawMountainRange(200, '#2a1030');
+  // Silhouetted foreground mountains (Camelback-like)
+  const fgY = 240;
+  const peaks = [0, 40, 80, 130, 170, 210, 240];
+  const heights = [35, 55, 45, 65, 40, 50, 45];
+  for (let i = 0; i < peaks.length - 1; i++) {
+    const px = peaks[i], nx = peaks[i+1];
+    const h = heights[i];
+    for (let j = 0; j < h; j++) {
+      const w = Math.max(1, Math.floor((nx - px) * (1 - j / h)));
+      rect(px + Math.floor(((nx - px) - w) / 2), fgY + h - j, w, 2, '#0a0412');
+    }
+  }
+  rect(0, fgY + 60, VW, 15, '#0a0412');
+  // Silhouette saguaros on horizon
+  drawSilhouetteSaguaro(25, 260);
+  drawSilhouetteSaguaro(200, 258);
+  drawSilhouetteSaguaro(160, 262);
+}
+
+function drawSilhouetteSaguaro(x, y) {
+  rect(x, y, 5, 22, '#0a0412');
+  rect(x - 3, y + 6, 3, 2, '#0a0412');
+  rect(x - 3, y + 2, 2, 6, '#0a0412');
+  rect(x + 5, y + 10, 3, 2, '#0a0412');
+  rect(x + 6, y + 4, 2, 8, '#0a0412');
+}
+
+function drawWin() {
+  state.winT++;
+  if (!celebratePositions) { initCelebrate(); state.fireworks = []; }
+  const t = state.winT;
+  const phase = t < 140 ? 'hug' : 'toss';
+  // Dark Arizona sunset background
+  drawArizonaSunsetBG(t);
+  // Update and draw fireworks on top of sky (but behind family)
+  updateFireworks();
+  drawFireworks();
+  // Subtle darkening for dramatic feel
+  ctx.fillStyle = 'rgba(10,5,20,0.2)';
+  ctx.fillRect(offX(), offY(), VW * scale, VH * scale);
+  // Title
+  drawBlockTitle('YOU WIN!', VW/2 - 45, 30, 2, C.gold, '#c8142a', '#000');
+  drawText(phase === 'hug' ? 'SAM IS SAFE!' : 'FAMILY TIME!', VW/2 - 42, 60, 6, '#fff', '#000');
+  // Ground
+  rect(0, 300, VW, 127, '#1a0820');
+  rect(0, 298, VW, 4, '#3a1a30');
+  const cp = celebratePositions;
+  if (phase === 'hug') {
+    drawDad(cp.catchers[0].x + 20, cp.catchers[0].y, t);
+    drawMom(cp.catchers[1].x + 20, cp.catchers[1].y, t);
+    drawAdrian(cp.adrian.x - 10, cp.adrian.y, t * 0.08, 1);
+    drawSam(cp.adrian.x + 12, cp.adrian.y - 6, t, true);
+    drawSisTan(cp.catchers[2].x - 8, cp.catchers[2].y, t);
+    drawSisLight(cp.catchers[3].x - 12, cp.catchers[3].y, t);
+    for (let i = 0; i < 8; i++) {
+      const hx = 40 + i * 22 + Math.sin(t * 0.05 + i) * 6;
+      const hy = 240 - (t * 0.8 + i * 15) % 120;
+      drawHeart(hx, hy);
+    }
+    if (t > 30 && t < 140) drawBubble(70, 220, 'I SAVED SAM!');
+  } else {
+    drawDad(cp.catchers[0].x, cp.catchers[0].y, t);
+    drawMom(cp.catchers[1].x, cp.catchers[1].y, t);
+    drawAdrian(cp.adrian.x, cp.adrian.y, t * 0.08, 1);
+    drawSisTan(cp.catchers[2].x, cp.catchers[2].y, t);
+    drawSisLight(cp.catchers[3].x, cp.catchers[3].y, t);
+    const tossT = (t - 140);
+    const cycle = cp.tossDuration;
+    const idx = Math.floor(tossT / cycle) % cp.tossOrder.length;
+    const nextIdx = (idx + 1) % cp.tossOrder.length;
+    const from = cp.catchers[cp.tossOrder[idx]];
+    const to = cp.catchers[cp.tossOrder[nextIdx]];
+    const p = (tossT % cycle) / cycle;
+    const sx = from.x + 6 + (to.x - from.x) * p;
+    const startY = from.y - 10, endY = to.y - 10, peakY = 90;
+    const sy = (1-p)*(1-p) * startY + 2*(1-p)*p * peakY + p*p * endY;
+    ctx.save();
+    const realX = offX() + sx * scale, realY = offY() + sy * scale;
+    ctx.translate(realX, realY);
+    ctx.rotate(p * Math.PI * 2);
+    ctx.translate(-realX, -realY);
+    drawSam(sx - 10, sy - 13, t, true);
+    ctx.restore();
+    for (let k = 1; k <= 3; k++) {
+      const pk = Math.max(0, p - k * 0.08);
+      const tx = from.x + 6 + (to.x - from.x) * pk;
+      const ty = (1-pk)*(1-pk) * startY + 2*(1-pk)*pk * peakY + pk*pk * endY;
+      ctx.fillStyle = `rgba(255,240,140,${0.3 - k * 0.08})`;
+      ctx.fillRect(Math.floor(offX() + (tx - 4) * scale), Math.floor(offY() + (ty - 4) * scale), Math.ceil(10 * scale), Math.ceil(10 * scale));
+    }
+    const lines = [{who:'dad',text:'LOOK AT HIM GO!'},{who:'sis1',text:'THAT BOY HEAVY!'},{who:'mom',text:'MY BABY!'},{who:'sis2',text:'WHEEEE!'},{who:'adrian',text:'HA HA!'},{who:'sis1',text:'CATCH HIM!'}];
+    const lineIdx = Math.floor(tossT / 90) % lines.length;
+    const lineTime = tossT % 90;
+    if (lineTime < 70) {
+      const line = lines[lineIdx];
+      let by = 220, bx = 30;
+      if (line.who === 'dad') { bx = 20; by = 244; }
+      if (line.who === 'mom') { bx = 50; by = 244; }
+      if (line.who === 'sis1') { bx = 120; by = 240; }
+      if (line.who === 'sis2') { bx = 160; by = 244; }
+      if (line.who === 'adrian') { bx = 80; by = 232; }
+      drawBubble(bx, by, line.text);
+    }
+  }
+  if (Math.floor(t / 30) % 2 === 0 && t > 160) drawText(isTouch ? 'TAP TO RESTART' : 'PRESS ENTER', VW/2 - 52, 400, 5, '#fff', '#000');
+}
+
+function drawHeart(x, y) {
+  rect(x+1, y, 2, 1, '#ff3a5a'); rect(x+4, y, 2, 1, '#ff3a5a');
+  rect(x, y+1, 7, 2, '#ff3a5a'); rect(x+1, y+3, 5, 1, '#ff3a5a');
+  rect(x+2, y+4, 3, 1, '#ff3a5a'); rect(x+3, y+5, 1, 1, '#ff3a5a');
+  rect(x+1, y+1, 1, 1, '#ff8aaa');
+}
+
+window.addEventListener('keydown', e => {
+  if (state.screen === 'win' && (e.key === 'Enter' || e.key === ' ') && state.winT > 160) resetToTitle();
+});
+canvas.addEventListener('click', () => {
+  if (state.screen === 'win' && state.winT > 160) resetToTitle();
+});
+
+function resetToTitle() {
+  state.screen = 'title';
+  state.winT = 0;
+  state.level = 1;
+  state.totalStars = 0;
+  state.fireworks = [];
+  celebratePositions = null;
+  startBtn.style.display = '';
+  stopMusic();
+}
+
+function startGame() {
+  state.level = 1;
+  state.totalStars = 0;
+  buildLevel(state.level);
+  state.screen = 'play';
+  state.t = 0;
+  state.cheerIndex = 0;
+  state.cheerTimer = 0;
+  camY = worldH - VH;
+  startBtn.style.display = 'none';
+  if (isTouch) {
+    document.getElementById('btn-left').classList.remove('hidden');
+    document.getElementById('btn-right').classList.remove('hidden');
+    document.getElementById('btn-jump').classList.remove('hidden');
+  }
+  startMusic(state.level);
+}
+
+function update() {
+  state.t++;
+  if (state.screen === 'play') {
+    updatePlayer();
+    updateMonsters();
+    updateProjectiles();
+    updateSquashParticles();
+    updateStars();
+    updateCamera();
+  }
+}
+
+function render() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (state.screen === 'title') { drawTitle(); return; }
+  if (state.screen === 'win') { drawWin(); return; }
+  if (state.screen === 'levelTransition') { drawLevelTransition(); return; }
+  drawBackground(camY);
+  drawFamilyAtBottom(camY);
+  for (const p of platforms) drawPlatform({...p, y: p.y - camY});
+  for (const s of stars) drawStar({...s, y: s.y - camY});
+  for (const m of monsters) drawMonster({...m, y: m.y - camY});
+  for (const pr of projectiles) drawProjectile({...pr, y: pr.y - camY});
+  // squash particles
+  for (const sp of squashParticles) {
+    const alpha = sp.life / 20;
+    ctx.globalAlpha = Math.max(0, alpha);
+    rect(Math.floor(sp.x), Math.floor(sp.y - camY), 2, 2, sp.color);
+    ctx.globalAlpha = 1;
+  }
+  if (goal) drawSam(goal.x, goal.y - camY, state.t, true);
+  drawAdrian(player.x, player.y - camY, player.animT, player.facing);
+  drawHUD();
+}
+
+function loop() {
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
